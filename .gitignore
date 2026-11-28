@@ -62,3 +62,7 @@ frontend/assets/cabinet-cache/
 # Activity-report state (now-playing.json, catalog.json), rewritten by the
 # server; local only, never repo content. See README "Activity report files".
 /state/
+
+# Local secrets (Sunshine login etc.), never committed
+.env
+.env.*
