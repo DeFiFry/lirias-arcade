@@ -507,6 +507,11 @@ function launchRpcs3(res, system, file, romPath, systemConfig) {
       cwd: path.dirname(exe),
       detached: true,
       stdio: 'ignore',
+      // Pads go through RPCS3's SDL3 handler (rpcs3/config/input_configs/global/Default.yml).
+      // SDL only drops pad events on focus loss when it owns windows, and RPCS3 draws with Qt,
+      // so this is belt and braces (RPCS3's own "Background input enabled" is on by default).
+      // Same hint as RetroArch above, so a pad never goes dead after a click elsewhere.
+      env: { ...process.env, SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS: '1' },
     });
     child.unref();
     const title = displayName(loadTitles(), system, file).title;

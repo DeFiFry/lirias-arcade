@@ -6,3 +6,5 @@ Miscellaneous:
   Prevent display sleep while running games: true
   Show shader compilation hint: true
   Window Title Format: "%T"
+Input/Output:
+  Keep pads connected: true

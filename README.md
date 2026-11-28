@@ -142,11 +142,24 @@ home menu and choose **Exit Game** (Esc only leaves full screen). RPCS3 then clo
 arcade takes the controller back, as with RetroArch. The cabinet side art is not used for
 PS3.
 
-**Controller.** `E:/RPCS3/config/input_configs/global/Default.yml` sets players 1 and 2 to
-**XInput** (Xbox-style pads, including the one Sunshine/Moonlight gives the living room).
-For the PS5 DualSense at the desk there is a second profile, `DualSense.yml` (DualSense as
-player 1, an Xbox pad as player 2): put `"systems": { "ps3": { "inputConfig": "DualSense" } }`
-in `frontend/config.local.json` to use it (the server then adds `--input-config DualSense`).
+**Controller.** Any pad works, with nothing to switch: the PS5 DualSense at the desk, the
+virtual DualShock 4 that Sunshine makes in the living room (Mac DualSense over Moonlight),
+or an Xbox/XInput pad. `E:/RPCS3/config/input_configs/global/Default.yml` uses RPCS3's
+**SDL** handler. RPCS3 binds a player to one exact pad name ("DualSense Wireless Controller 1",
+"PS4 Controller 1", "XInput Pad #1"; there is no "first pad found" setting), so each player
+has a main pad plus **copilots**, whose buttons and sticks are merged into that player:
+
+| Player | Main pad | Copilots |
+|---|---|---|
+| 1 | DualSense Wireless Controller 1 | PS4 Controller 1 (Sunshine DS4), XInput Pad #1 |
+| 2 | DualSense Wireless Controller 2 | PS4 Controller 2, XInput Pad #2 |
+
+Copilots only count while their main pad is connected, so `config.yml` turns on
+**Keep pads connected**: the game always sees players 1 and 2, whichever pads are really
+there. Buttons are RPCS3's defaults (Cross = Cross, Circle = Circle and so on; the PS button,
+or Start+Select, opens the home menu). A custom profile can still be forced with
+`"systems": { "ps3": { "inputConfig": "<profile name>" } }` in `frontend/config.local.json`
+(the server then adds `--input-config <profile name>`), but none is needed.
 
 **Saves.** In-game saves live in `game-saves/ps3/savedata` with the other systems' saves
 (Dropbox, never GitHub): `E:/RPCS3/dev_hdd0/home/00000001/savedata` is a junction to it.
@@ -157,8 +170,8 @@ in a Command Prompt:
 
 **Settings.** `rpcs3/config/` in this repo holds copies of the files written into
 `E:/RPCS3/config/`: `config.yml` (games start full screen, RPCS3 exits when the game does,
-the window title is the game's name) and the two pad profiles. Copy them back after a
-reinstall.
+the window title is the game's name, pads kept connected) and the pad profile
+`input_configs/global/Default.yml`. Copy them back after a reinstall.
 
 **Firmware.** RPCS3 needs the PS3 system software. Version 4.93 is installed, from Sony's
 official site (the file is `E:/RPCS3-firmware/PS3UPDAT.PUP`). For a newer one, download

@@ -1,6 +1,41 @@
+# Liria's Arcade: any controller, no switching (RPCS3 SDL handler + copilots).
+#
+# RPCS3's SDL handler names each pad "<SDL name> <n>" and binds a player to that
+# exact name; there is no "first available pad" setting. So each player has a
+# main pad plus copilots (pads whose buttons and sticks are merged into that
+# player). A pad that is not plugged in simply sends nothing.
+#   DualSense at the desk ............ "DualSense Wireless Controller <n>" (SDL)
+#   Sunshine virtual DS4 (living room) "PS4 Controller <n>"                (SDL)
+#   Xbox / XInput pad ................ "XInput Pad #<n>" (XInput; quoted below,
+#                                      because an unquoted " #" starts a YAML comment)
+# Device Class Type 40964 = copilot for player 1, 40965 = copilot for player 2.
+# Copilots only merge while their main pad counts as connected, so config.yml
+# sets "Keep pads connected: true" (players 1 and 2 always present to the game).
+# Button maps are RPCS3's defaults: Cross = Cross (South), Circle = East,
+# Square = West, Triangle = North, PS = PS/Guide (or Start+Select) -> home menu.
 Player 1 Input:
-  Handler: XInput
-  Device: XInput Pad #1
+  Handler: SDL
+  Device: DualSense Wireless Controller 1
 Player 2 Input:
+  Handler: SDL
+  Device: DualSense Wireless Controller 2
+Player 3 Input:
+  Handler: SDL
+  Device: PS4 Controller 1
+  Config:
+    Device Class Type: 40964
+Player 4 Input:
   Handler: XInput
-  Device: XInput Pad #2
+  Device: "XInput Pad #1"
+  Config:
+    Device Class Type: 40964
+Player 5 Input:
+  Handler: SDL
+  Device: PS4 Controller 2
+  Config:
+    Device Class Type: 40965
+Player 6 Input:
+  Handler: XInput
+  Device: "XInput Pad #2"
+  Config:
+    Device Class Type: 40965
