@@ -344,7 +344,7 @@ async function launchGame(game) {
       if (data.launched === false && data.ignored === 'game running') {
         showToast(`"${data.title}" is still open. Close it first.`, 3000);
       } else {
-        showToast(`Launching "${game.title}" in ${data.emulator || 'RetroArch'}...`);
+        showToast(data.native ? `Launching "${game.title}"...` : `Launching "${game.title}" in ${data.emulator || 'RetroArch'}...`);
       }
       watchRomGame();
     }

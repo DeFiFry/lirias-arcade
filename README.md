@@ -14,7 +14,8 @@ roms/
   psx/        <- PlayStation games (.bin/.cue, .chd)
   ps2/        <- PlayStation 2 games (.iso, .chd) - needs the LRPS2 (pcsx2_libretro) core
   ps3/        <- PlayStation 3 games (.iso, or a game folder) - plays in RPCS3, see below
-  PC/         <- ScummVM-supported PC games (see the scummvm_libretro core's docs)
+  PC/         <- ScummVM-supported PC games as files (scummvm_libretro core), and
+                 native Windows games as folders - see "Windows games" below
 
 arcade-collection/
   <your-game-folder>/index.html   <- any standalone HTML5/JS game, auto-detected
@@ -179,6 +180,51 @@ PS3UPDAT.PUP from https://www.playstation.com/en-us/support/hardware/ps3/system-
 and, with no PS3 game open, run
 `E:\RPCS3\rpcs3.exe --headless --installfw "<path to PS3UPDAT.PUP>"`
 (no window opens; the installed version is in `E:/RPCS3/dev_flash/vsh/etc/version.txt`).
+
+## Windows games (PC shelf)
+
+Native Windows games sit on the **PC** shelf next to the ScummVM games. The rule is simple:
+in `roms/PC/`, a **file** is a ScummVM game (RetroArch, exactly as before) and a **folder**
+that holds a Windows game is a game of its own, started straight from its `.exe`
+(`frontend/lib/pcgames.js`, switched on by `"windowsGames": true` on the PC system in
+`frontend/config.json`).
+
+```
+roms/PC/
+  Monkey Island (CD DOS).zip               <- a file: ScummVM in RetroArch, as always
+  BioShock Infinite/                       <- a folder: a Windows game
+    arcade-game.json                          (optional, see below)
+    Binaries/Win32/BioShockInfinite.exe
+```
+
+**Which exe starts it.** An optional `arcade-game.json` in the game folder says it:
+
+```
+{ "exe": "Binaries\Win32\BioShockInfinite.exe", "args": [], "title": "BioShock Infinite", "env": {} }
+```
+
+`exe` is relative to the game folder and must be inside it; `args`, `title`, `info` and `env`
+are optional. `env` is added to the game's environment (a hook for per-game controller
+settings; empty unless a game needs it). Without the file the exe is found automatically, but
+only when that is unambiguous: a known main exe (`Binaries/Win32/BioShockInfinite.exe`), else
+the only game exe in the folder's top three levels, else the one named like the folder.
+Installers, redistributables and crash reporters (`_CommonRedist`, `vcredist`, `DirectX`,
+`setup.exe`, `unins*.exe`, `CrashReporter...`) never count. A folder with no game exe, two
+equally likely ones and no `arcade-game.json`, or a broken `arcade-game.json` is left off the
+menu (the server prints why). The name shown is `titles.json` (`PC/<folder name>`) first, then
+the `title` in `arcade-game.json`, then the folder name.
+
+**Playing.** The server starts the exe from its own folder, brings its window to the front and
+shows it as playing (the menu leaves the controller alone, the activity report shows it). Quit
+the game from its own menu: when it closes the arcade takes the controller back. Some games
+start through a launcher that opens the real game and quits; while any process from inside
+the game folder is still running, the game still counts as open. No cabinet side art and no
+window renaming for Windows games. In the living room nothing changes: the Moonlight stream
+lasts as long as the arcade server, whatever game is open.
+
+**Controller.** The game sees the pads Windows gives it. Many PC games (BioShock Infinite
+among them) only read XInput (Xbox-style) pads; any remapping is a per-game matter (`env` in
+`arcade-game.json`, or a tool outside the arcade), not done by the arcade itself.
 
 ## BIOS files (PlayStation, PS2 and Dreamcast)
 

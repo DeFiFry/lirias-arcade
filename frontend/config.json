@@ -23,6 +23,6 @@
     "psx": { "label": "PlayStation", "core": "pcsx_rearmed_libretro", "players": 2, "discSidecarExts": [".cue", ".toc", ".ccd", ".sub"] },
     "ps2": { "label": "PlayStation 2", "core": "pcsx2_libretro", "players": 2, "cabinetRecheck": true },
     "ps3": { "label": "PlayStation 3", "emulator": "rpcs3", "players": 2, "fileExts": [".iso"] },
-    "PC": { "label": "PC", "core": "scummvm_libretro", "players": 2 }
+    "PC": { "label": "PC", "core": "scummvm_libretro", "players": 2, "windowsGames": true }
   }
 }

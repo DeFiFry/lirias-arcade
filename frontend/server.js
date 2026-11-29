@@ -17,6 +17,9 @@ const CONFIG = loadConfig();
 const cabinet = require('./cabinet');
 // PlayStation 3 games run in RPCS3, not RetroArch (lib/ps3.js).
 const ps3 = require('./lib/ps3');
+// Native Windows games: game FOLDERS on the PC shelf (lib/pcgames.js). Files
+// there still go to ScummVM in RetroArch.
+const pcgames = require('./lib/pcgames');
 try { cabinet.init(CONFIG.cabinet); } catch (err) { console.error('[cabinet] init failed:', err.message); }
 
 // state/now-playing.json + state/catalog.json for Amarin's activity report
@@ -352,8 +355,37 @@ function scanRoms() {
         file,
       });
     }
+    // Systems with "windowsGames" (PC): each game FOLDER is a native Windows
+    // game (lib/pcgames.js). The files above are untouched by this.
+    if (CONFIG.systems[system].windowsGames) {
+      for (const { name, game } of pcgames.scanFolders(dir, (msg) => console.error(`[pc] ${msg}`))) {
+        const shown = windowsGameName(titles, system, name, game);
+        games.push({
+          id: `rom:${system}:${name}`,
+          title: shown.title,
+          info: shown.info,
+          sortKey: shown.sort,
+          type: 'rom',
+          system,
+          systemLabel: CONFIG.systems[system].label,
+          file: name,
+          native: true,
+        });
+      }
+    }
   }
   return games;
+}
+
+// A Windows game's name: titles.json first (as for every game), then the
+// "title" in its arcade-game.json, then the folder name tidied up (a folder
+// name has no extension, so a dot in it is kept).
+function windowsGameName(titles, system, folder, game) {
+  const entry = titles[`${system}/${folder}`];
+  if (entry && entry.title) return { title: entry.title, info: entry.info || '', sort: entry.sort || '' };
+  if (game && game.title) return { title: game.title, info: game.info || '', sort: '' };
+  const clean = cleanTitle(`${folder}.folder`);
+  return { title: clean.title, info: clean.info, sort: '' };
 }
 
 function scanHtml5() {
@@ -420,6 +452,7 @@ app.post('/api/launch', (req, res) => {
     lastRomLaunch = Date.now();
 
     if (systemConfig.emulator === 'rpcs3') return launchRpcs3(res, system, file, romPath, systemConfig);
+    if (systemConfig.windowsGames && fs.statSync(romPath).isDirectory()) return launchWindowsGame(res, system, file, romPath);
 
     // Optional per-game core, matched by exact file name (e.g. the widescreen
     // Genesis core for one modded ROM); every other game uses the system core.
@@ -531,6 +564,60 @@ function launchRpcs3(res, system, file, romPath, systemConfig) {
   } catch (err) {
     return res.status(500).json({ error: `Failed to launch RPCS3: ${err.message}` });
   }
+}
+
+// A native Windows game from a folder on the PC shelf (lib/pcgames.js). Tracked
+// like RPCS3 above (runningRom, now-playing, the page leaving the controller
+// alone). When the exe we started exits, a game that relaunched itself through
+// a launcher is still followed: while any process from inside the game folder
+// runs, the game counts as open (pcgames.watchFolder). Then the menu takes the
+// pad back. No cabinet art and no window renaming.
+function launchWindowsGame(res, system, file, folder) {
+  const game = (file && file !== '.' && file !== '..' && path.basename(file) === file) ? pcgames.findGame(folder) : null;
+  if (!game) {
+    lastRomLaunch = 0;
+    return res.status(404).json({ error: `No Windows game found in ${system}/${file} (add an ${pcgames.CONFIG_FILE} naming its exe)` });
+  }
+  const launch = pcgames.buildLaunch(game);
+  let child;
+  try {
+    child = spawn(launch.command, launch.args, launch.options);
+  } catch (err) {
+    lastRomLaunch = 0;
+    return res.status(500).json({ error: `Failed to launch ${file}: ${err.message}` });
+  }
+  child.unref();
+  const title = windowsGameName(loadTitles(), system, file, game).title;
+  const running = { pid: child.pid, title };
+  runningRom = running;
+  nowPlaying.start({ title, pid: child.pid });
+  const focus = !process.env.ARCADE_TEST_NO_FOCUS;
+  const ended = () => {
+    if (runningRom === running) {
+      runningRom = null;
+      nowPlaying.stop();
+    }
+  };
+  let exitedOnce = false;
+  const exited = () => {
+    if (exitedOnce) return;
+    exitedOnce = true;
+    if (runningRom !== running) return;
+    pcgames.watchFolder(game.folder, {
+      graceSec: Number(process.env.ARCADE_PC_WATCH_GRACE || 12),
+      everyMs: Number(process.env.ARCADE_PC_WATCH_EVERY_MS || 2000),
+      onFound: (pid) => { if (focus && runningRom === running) bringToForeground(pid, ''); },
+      onDone: ended,
+    });
+  };
+  child.on('exit', exited);
+  child.on('error', (err) => {
+    console.error(`[pc] ${file} could not start: ${err.message}`);
+    exitedOnce = true;
+    ended();
+  });
+  if (focus && child.pid) bringToForeground(child.pid, '');
+  return res.json({ type: 'rom', launched: true, native: true });
 }
 
 // The arcade page asks this while a RetroArch game is open, and takes the
