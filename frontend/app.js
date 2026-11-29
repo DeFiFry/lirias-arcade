@@ -13,21 +13,23 @@ const bgm = document.getElementById('bgm');
 const exitBtn = document.getElementById('exit-btn');
 const musicBtn = document.getElementById('music-btn');
 
-// Categories shown on the Choose Game screen, in this fixed order. Only
-// ROM systems are categorized this way (HTML5 collection games aren't part
-// of this menu); a category with zero games for it is filtered out entirely.
+// Categories shown on the Choose Game screen, in this fixed order:
+// alphabetical by label (Paul, 2026-11-29). Keep it alphabetical when adding
+// a console. Only ROM systems are categorized this way (HTML5 collection
+// games aren't part of this menu); a category with zero games for it is
+// filtered out entirely.
 const CATEGORY_ORDER = [
   { key: 'atari', label: 'Atari' },
-  { key: 'genesis', label: 'Sega Genesis' },
   { key: 'dreamcast', label: 'Dreamcast' },
+  { key: 'nes', label: 'Nintendo' },
+  { key: 'n64', label: 'Nintendo 64' },
+  { key: 'PC', label: 'PC' },
   { key: 'psx', label: 'PlayStation' },
   { key: 'ps2', label: 'PlayStation 2' },
   { key: 'ps3', label: 'PlayStation 3' },
+  { key: 'genesis', label: 'Sega Genesis' },
   { key: 'snes', label: 'Super Nintendo' },
-  { key: 'nes', label: 'Nintendo' },
-  { key: 'n64', label: 'Nintendo 64' },
   { key: 'wii', label: 'Wii / GameCube' },
-  { key: 'PC', label: 'PC' },
 ];
 
 let games = [];
