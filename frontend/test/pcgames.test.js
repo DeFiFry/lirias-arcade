@@ -292,3 +292,70 @@ test('server: Windows game folders are listed, launched, tracked (launchers too)
   assert.equal(ran.env, 'yes', 'arcade-game.json "env" reaches the game');
   assert.equal(fs.existsSync(path.join(stateDir, 'now-playing.json')), false);
 });
+
+// ---- gentle focus for Windows games (2026-11-29, BioShock Infinite black screen) ----
+// Never run against a real window: only a pid that has exited and a windowless
+// node process, so nothing on Paul's screen is ever focused or moved.
+
+function sourceOf(fnName, text) {
+  const start = text.indexOf(`function ${fnName}(`);
+  assert.ok(start >= 0, `${fnName} found`);
+  const next = text.indexOf('\nfunction ', start + 10);
+  return text.slice(start, next === -1 ? undefined : next);
+}
+
+test('gentle focus: no key taps, no topmost or z-order changes, restore only when minimized', () => {
+  const s = pc.gentleFocusScript(1234, 5);
+  for (const bad of ['keybd_event', 'SendInput', 'SetWindowPos', 'TOPMOST', 'BringWindowToTop', 'MainWindowHandle']) {
+    assert.ok(!s.includes(bad), `no ${bad}`);
+  }
+  const shows = s.split('\n').filter((l) => /ShowWindow\(\$hwnd/.test(l));
+  assert.equal(shows.length, 1, 'one ShowWindow call');
+  assert.match(shows[0], /IsIconic\(\$hwnd\)\)\s*\{\s*\[ArcadeGentleFocus\]::ShowWindow\(\$hwnd, 9\)/, 'SW_RESTORE only when minimized');
+  assert.match(s, /OwnsForeground\(\$gamePid\)\) \{ Done 'foreground' \}/, 'stops once the game is in front');
+  assert.match(s, /\$attempts -ge 3/, 'at most 3 activations');
+  assert.match(s, /\$attempts -ge 1 -and \[ArcadeGentleFocus\]::FullScreen/, 'a full-screen window is activated at most once');
+  assert.match(s, /\$gamePid = \[uint32\]1234\r?\n/);
+  assert.match(s, /AddSeconds\(5\)/);
+  assert.throws(() => pc.gentleFocusScript('x; rm'), /pid/);
+  assert.throws(() => pc.gentleFocusScript(0), /pid/);
+});
+
+test('server: Windows games use the gentle focus; RetroArch keeps bringToForeground', () => {
+  const text = fs.readFileSync(path.join(FRONTEND, 'server.js'), 'utf8');
+  const win = sourceOf('launchWindowsGame', text);
+  assert.ok(!/bringToForeground\(/.test(win), 'launchWindowsGame never calls bringToForeground');
+  assert.equal((win.match(/pcgames\.focusGame\(/g) || []).length, 2, 'started exe and relaunched game both get the gentle focus');
+  assert.match(text, /bringToForeground\(child\.pid, title\);/, 'RetroArch launch unchanged');
+  const bring = sourceOf('bringToForeground', text);
+  assert.match(bring, /keybd_event\(\$VK_MENU/, 'RetroArch focus itself unchanged');
+});
+
+const win32 = process.platform === 'win32';
+
+function outcome(child, ms) {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`no outcome in ${ms} ms: ${out}`)); }, ms);
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('exit', (code) => { clearTimeout(timer); resolve({ code, out: out.trim() }); });
+  });
+}
+
+test('gentle focus: a game that already closed is left alone at once', { skip: !win32 }, async () => {
+  const gone = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true });
+  await new Promise((r) => gone.on('exit', r));
+  const { code, out } = await outcome(pc.focusGame(gone.pid, { waitSec: 5 }), 30000);
+  assert.equal(code, 0);
+  assert.equal(out, 'gentle-focus: no-process');
+});
+
+test('gentle focus: a process with no window gives up after waitSec, touching nothing', { skip: !win32 }, async (t) => {
+  const quiet = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  t.after(() => quiet.kill());
+  const t0 = Date.now();
+  const { code, out } = await outcome(pc.focusGame(quiet.pid, { waitSec: 2 }), 30000);
+  assert.equal(code, 0);
+  assert.equal(out, 'gentle-focus: no-window');
+  assert.ok(Date.now() - t0 >= 2000, 'waited the whole waitSec');
+});

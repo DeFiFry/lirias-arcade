@@ -571,7 +571,7 @@ function launchRpcs3(res, system, file, romPath, systemConfig) {
 // alone). When the exe we started exits, a game that relaunched itself through
 // a launcher is still followed: while any process from inside the game folder
 // runs, the game counts as open (pcgames.watchFolder). Then the menu takes the
-// pad back. No cabinet art and no window renaming.
+// pad back. No cabinet art and no window renaming, and only a gentle focus.
 function launchWindowsGame(res, system, file, folder) {
   const game = (file && file !== '.' && file !== '..' && path.basename(file) === file) ? pcgames.findGame(folder) : null;
   if (!game) {
@@ -606,7 +606,7 @@ function launchWindowsGame(res, system, file, folder) {
     pcgames.watchFolder(game.folder, {
       graceSec: Number(process.env.ARCADE_PC_WATCH_GRACE || 12),
       everyMs: Number(process.env.ARCADE_PC_WATCH_EVERY_MS || 2000),
-      onFound: (pid) => { if (focus && runningRom === running) bringToForeground(pid, ''); },
+      onFound: (pid) => { if (focus && runningRom === running) pcgames.focusGame(pid); },
       onDone: ended,
     });
   };
@@ -616,7 +616,10 @@ function launchWindowsGame(res, system, file, folder) {
     exitedOnce = true;
     ended();
   });
-  if (focus && child.pid) bringToForeground(child.pid, '');
+  // A gentle focus only (pcgames.focusGame), never RetroArch's bringToForeground:
+  // its 20 s of restore / topmost / Alt taps hung BioShock Infinite on a black
+  // full screen (2026-11-29).
+  if (focus && child.pid) pcgames.focusGame(child.pid);
   return res.json({ type: 'rom', launched: true, native: true });
 }
 

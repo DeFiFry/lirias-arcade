@@ -250,7 +250,129 @@ function watchFolder(folder, { graceSec = 12, everyMs = 2000, onFound = () => {}
   return child;
 }
 
+// A GENTLE focus for a Windows game (2026-11-29). The arcade's RetroArch focus
+// (server.js bringToForeground) hammers for up to 20 s: SW_RESTORE, topmost
+// on/off, synthetic Alt taps and SetForegroundWindow on MainWindowHandle. That
+// is fine for RetroArch, but a D3D game switching into full screen (BioShock
+// Infinite went black and hung) must not be pushed around like that. This one:
+//   - looks at every visible top-level window of the pid (not MainWindowHandle,
+//     which can be an early or hidden window), and stops the moment any window
+//     of the pid is the foreground window (a game already in front is never
+//     touched at all);
+//   - restores a window only when it is actually minimized;
+//   - never changes z-order or topmost, never sends keys;
+//   - activates at most 3 times (as Alt-Tab would), only once when the window
+//     already covers its whole monitor (full screen), then leaves it alone;
+//   - gives up after `waitSec` seconds when no window ever shows.
+// Prints one "gentle-focus: <outcome>" line (the tests read it).
+function gentleFocusScript(pid, waitSec = 15) {
+  const id = Math.trunc(Number(pid));
+  const wait = Math.max(1, Math.trunc(Number(waitSec) || 15));
+  if (!Number.isFinite(id) || id <= 0) throw new Error('gentle focus needs a pid');
+  return `
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class ArcadeGentleFocus {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool f);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  public static bool OwnsForeground(uint pid) {
+    IntPtr fg = GetForegroundWindow();
+    if (fg == IntPtr.Zero) return false;
+    uint p; GetWindowThreadProcessId(fg, out p);
+    return p == pid;
+  }
+  // The pid's biggest visible, unowned top-level window (zero when none).
+  public static IntPtr MainWindow(uint pid) {
+    IntPtr best = IntPtr.Zero; long bestArea = -1;
+    EnumWindows(delegate (IntPtr h, IntPtr l) {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p != pid || !IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+      RECT r; GetWindowRect(h, out r);
+      long area = IsIconic(h) ? 0 : (long)(r.R - r.L) * (r.B - r.T);
+      if (area > bestArea) { best = h; bestArea = area; }
+      return true;
+    }, IntPtr.Zero);
+    return best;
+  }
+  public static bool FullScreen(IntPtr h) {
+    RECT r; if (!GetWindowRect(h, out r)) return false;
+    MONITORINFO mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+    if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
+    return r.L <= mi.rcMonitor.L && r.T <= mi.rcMonitor.T && r.R >= mi.rcMonitor.R && r.B >= mi.rcMonitor.B;
+  }
+  // One activation, as Alt-Tab would: input attach + SetForegroundWindow only.
+  public static void Activate(IntPtr h) {
+    uint dummy;
+    uint fore = GetWindowThreadProcessId(GetForegroundWindow(), out dummy);
+    uint me = GetCurrentThreadId();
+    bool attached = fore != 0 && fore != me && AttachThreadInput(me, fore, true);
+    SetForegroundWindow(h);
+    if (attached) AttachThreadInput(me, fore, false);
+  }
+}
+"@
+function Done($why) { [Console]::Out.WriteLine("gentle-focus: $why"); [Console]::Out.Flush(); exit 0 }
+if (-not ('ArcadeGentleFocus' -as [type])) { [Console]::Out.WriteLine('gentle-focus: no-helper'); exit 1 }
+$gamePid = [uint32]${id}
+$deadline = (Get-Date).AddSeconds(${wait})
+$attempts = 0
+while ((Get-Date) -lt $deadline) {
+  if (-not (Get-Process -Id $gamePid -ErrorAction SilentlyContinue)) { Done 'no-process' }
+  if ([ArcadeGentleFocus]::OwnsForeground($gamePid)) { Done 'foreground' }
+  $hwnd = [ArcadeGentleFocus]::MainWindow($gamePid)
+  if ($hwnd -ne [IntPtr]::Zero) {
+    if ($attempts -ge 3) { Done 'gave-up' }
+    if ($attempts -ge 1 -and [ArcadeGentleFocus]::FullScreen($hwnd)) { Done 'full-screen-left-alone' }
+    if ([ArcadeGentleFocus]::IsIconic($hwnd)) { [ArcadeGentleFocus]::ShowWindow($hwnd, 9) | Out-Null }
+    [ArcadeGentleFocus]::Activate($hwnd)
+    $attempts++
+    Start-Sleep -Milliseconds 750
+    continue
+  }
+  Start-Sleep -Milliseconds 250
+}
+if ($attempts -gt 0) { Done 'gave-up' } else { Done 'no-window' }
+`;
+}
+
+// Starts the gentle focus for a Windows game in one small hidden PowerShell.
+// Returns the child (stdout piped, for the tests), or null off Windows.
+function focusGame(pid, { waitSec = 15 } = {}) {
+  if (process.platform !== 'win32' || !pid) return null;
+  let child;
+  try {
+    // Not detached: DETACHED_PROCESS starves powershell of a console (see
+    // server.js bringToForeground). unref() keeps it off the server's lifetime.
+    child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', gentleFocusScript(pid, waitSec)], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+  } catch { return null; }
+  child.on('error', () => {});
+  child.unref();
+  if (child.stdout) child.stdout.unref?.();
+  return child;
+}
+
 module.exports = {
   CONFIG_FILE, KNOWN_EXES, IGNORED_DIRS, IGNORED_EXES,
   isGameExeName, findExes, detectExe, findGame, scanFolders, buildLaunch, watchFolder,
+  gentleFocusScript, focusGame,
 };
