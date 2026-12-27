@@ -66,3 +66,8 @@ frontend/assets/cabinet-cache/
 # Local secrets (Sunshine login etc.), never committed
 .env
 .env.*
+
+# The game list (GAMES.txt, lib/game-list.js): it names Paul's own games and this
+# repo is public, so it stays on his PC only. The code that makes it is tracked.
+/GAMES.txt
+/GAMES.txt.partial

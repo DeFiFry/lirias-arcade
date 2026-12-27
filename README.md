@@ -278,6 +278,28 @@ section 4.1). Code: `frontend/now-playing.js`, tests: `cd frontend && npm test`.
 - Titles only: no file names, paths or URLs. A failed write is logged once and
   never stops a game launching. No new HTTP route.
 
+## Game list (GAMES.txt)
+
+`GAMES.txt` in the arcade's root folder lists every game the menu offers, the
+way Liria Cinema keeps `FILMS.txt`: each system in the menu's order with its
+game count, then its games exactly as the menu names and sorts them (the small
+info line, such as the region, in brackets). It is **gitignored**: it names
+your own games and this repo is public. The code that makes it is tracked.
+
+- **Kept up to date by the arcade:** written when the server starts and when the
+  menu loads, and while the arcade is open, a game copied into (or removed from,
+  or renamed in) a system's folder in `roms/`, or a name changed in
+  `frontend/titles.json`, reaches the list about 30 seconds after the last
+  change. Never while a game is running (it waits until the game is closed).
+  Rewritten only when the list really changes.
+- **With the arcade closed:** `cd frontend && npm run games` (or
+  `node tools/game-list.js`) writes it now and prints it; `--print` only prints.
+- One scan for everything: the menu, `state/catalog.json` and `GAMES.txt` all
+  come from `frontend/lib/games.js` (the settings, the names shown on screen and
+  the folder scan), so they can never disagree. Code: `frontend/lib/game-list.js`;
+  tests: `frontend/test/game-list.test.js`. Test copies of the server (a temp
+  rom or state folder) never touch the real `GAMES.txt`.
+
 ## Game names (frontend/titles.json)
 
 ROM files are never renamed: cue/gdi track lists, saves, save states and
