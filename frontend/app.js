@@ -59,8 +59,9 @@ let musicLocked = false;
 // Separate from musicLocked: this one is the user's own on/off choice from the
 // music button. It outranks every automatic playMusic() call (screen changes,
 // closing a game, the autoplay-unlock listeners), so once it's off it stays
-// off until the user clicks the button again. Defaults to on.
-let musicMuted = false;
+// off until the user clicks the button again. Defaults to OFF (Paul,
+// 2026-12-31): the music starts only when the music button turns it on.
+let musicMuted = true;
 
 // The button icon shows the real state, so a game launch (which sets
 // musicLocked) slashes the note just like a manual mute does. A ROM launch
@@ -571,9 +572,10 @@ function pollGamepads() {
 requestAnimationFrame(pollGamepads);
 
 /* ---------- Autoplay unlock ---------- */
-// Browsers block audio autoplay until a real user gesture occurs. Try
-// immediately (works if the tab already has audio permission), and
-// retry on the first click/key/touch otherwise.
+// Browsers block audio autoplay until a real user gesture occurs. Once the
+// music is on, try immediately (works if the tab already has audio
+// permission), and retry on the first click/key/touch otherwise. While the
+// music is off these calls do nothing.
 ['click', 'keydown', 'touchstart'].forEach((evt) => {
   document.addEventListener(evt, playMusic, { once: true });
 });
@@ -586,5 +588,6 @@ bgm.addEventListener('playing', () => musicBtn.classList.add('is-playing'));
   bgm.addEventListener(evt, () => musicBtn.classList.remove('is-playing'));
 });
 
-// setScreen('select') calls playMusic(), so the music is tried right away.
+// setScreen('select') calls playMusic(), which stays silent while the music
+// is off (the default): it starts only once the music button turns it on.
 setScreen('select');
